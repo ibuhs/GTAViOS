@@ -1,0 +1,25 @@
+{
+  "title": "Grand Theft Auto V",
+  "title_id": "545408A7",
+  "version": "0.0.0.9",
+  "discs": {
+    "1": {
+      "media_id": "0C48794E",
+      "executables": {
+        "default.xex": "c6cace59f341edd4579bdac5d2849c5af7b96ddd4aa902ca2a138501d675a3ee"
+      },
+      "required_files": {
+        "content/0000000000000000/545408a7/00000002/545408a700000000": 2146643968,
+        "content/0000000000000000/545408a7/00000002/545408a700000001": 2147262464,
+        "content/0000000000000000/545408a7/00000002/545408a700000002": 2146807808,
+        "content/0000000000000000/545408a7/00000002/545408a700000003": 1817518080
+      }
+    },
+    "2": {
+      "media_id": "79E465C5",
+      "executables": {
+        "default.xex": "f0ca93fbe6b3dfbf50c026e0d77a71e8294b13a5a775af1b6a64f07b0fc10a3d"
+      }
+    }
+  }
+}

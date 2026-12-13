@@ -1,0 +1,16 @@
+template_dir = "templates"
+
+[project]
+name = "gtav"
+sdk_version = "0.13.1"
+game_root = "input"
+
+# The Play disc, version 0.0.0.9, media 79E465C5. Every address below belongs to the executable
+# whose hash is pinned in disc-manifest.json.
+[entrypoint]
+file_path = "input/default.xex"
+out_directory_path = "generated/default"
+# C runtime setjmp/longjmp, found by their register save and restore (std r13,152(r3) /
+# ld r13,152(r7)) before the first run.
+setjmp_address = 0x83626ED0
+longjmp_address = 0x83626BB0
