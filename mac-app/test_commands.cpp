@@ -14,9 +14,11 @@
 //   cmd pos                      print where the player is
 //   cmd output <n>               the game's Audio > Output setting: 0 Speakers, 1 TV, 2 Headphones
 //   cmd car <model>              put the player in a new car
+//   cmd cheat <n>                run a cheat by its place in the list in cheats.cpp, from 0
 //
 // Addresses belong to default.xex 0.0.0.9 (title 545408A7, media 79E465C5).
 
+#include "cheats.h"
 #include "generated/default/gtav_pch.h"
 
 #include <bit>
@@ -231,6 +233,10 @@ void Run(Caller& call, const std::string& text) {
 }  // namespace
 
 void RunConsoleCommand(const std::string& text) {
+  if (text.starts_with("cheat ")) {  // at once, as the button in the iOS app does
+    gtav::RequestCheat(std::strtoul(text.c_str() + 6, nullptr, 10));
+    return;
+  }
   std::lock_guard lock(g_mutex);
   g_commands.push_back(text);
 }

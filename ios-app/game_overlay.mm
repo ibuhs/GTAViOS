@@ -1,4 +1,5 @@
 #import "game_overlay.h"
+#import "game_cheats.h"
 #import "game_settings.h"
 
 #include <algorithm>
@@ -187,6 +188,8 @@ NSString* ThermalLabel(NSProcessInfoThermalState state) {
   UIButton* _resetButton;
   UIButton* _settingsButton;
   UIView* _settingsPanel;
+  UIButton* _cheatsButton;
+  GameCheatsPanel* _cheatsPanel;
   UIPanGestureRecognizer* _layoutDrag;
   UIView* _draggedControl;
   BOOL _editingLayout;
@@ -309,6 +312,7 @@ NSString* ThermalLabel(NSProcessInfoThermalState state) {
     _settingsButton.accessibilityLabel = @"Settings";
     _settingsButton.tintColor = UIColor.whiteColor;
     [_settingsButton setImage:[UIImage systemImageNamed:@"gearshape"] forState:UIControlStateNormal];
+    _cheatsButton = [self toolbarButton:@"Cheats" action:@selector(openCheats)];
     _move.movement = ^(CGPoint value) { [weakOverlay moveStick:SDL_GAMEPAD_AXIS_LEFTX to:value]; };
     _aim.movement = ^(CGPoint value) { [weakOverlay moveStick:SDL_GAMEPAD_AXIS_RIGHTX to:value]; };
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(clearControls)
@@ -352,7 +356,7 @@ NSString* ThermalLabel(NSProcessInfoThermalState state) {
 }
 
 - (void)openSettings {
-  if (_settingsPanel) {
+  if (_settingsPanel || _cheatsPanel) {
     return;
   }
   [self clearControls];
@@ -374,6 +378,26 @@ NSString* ThermalLabel(NSProcessInfoThermalState state) {
 - (void)closeSettings {
   [_settingsPanel removeFromSuperview];
   _settingsPanel = nil;
+  [self updateTouchGamepad];
+}
+
+- (void)openCheats {
+  if (_settingsPanel || _cheatsPanel) {
+    return;
+  }
+  [self clearControls];
+  SDL_UpdateJoysticks();
+  _controls.hidden = YES;
+  __weak GameOverlay* weakOverlay = self;
+  _cheatsPanel = [[GameCheatsPanel alloc] initWithClose:^{ [weakOverlay closeCheats]; }];
+  _cheatsPanel.frame = self.bounds;
+  _cheatsPanel.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+  [self addSubview:_cheatsPanel];
+}
+
+- (void)closeCheats {
+  [_cheatsPanel removeFromSuperview];
+  _cheatsPanel = nil;
   [self updateTouchGamepad];
 }
 
@@ -413,7 +437,8 @@ NSString* ThermalLabel(NSProcessInfoThermalState state) {
   _prebuildDetail.frame = CGRectMake(CGRectGetMidX(safe) - 200, middle + 10, 400, 40);
   _displayMode.frame = CGRectMake(displayX, top, 112, 44);
   _settingsButton.frame = CGRectMake(displayX - 52, top, 44, 44);
-  _layoutButton.frame = CGRectMake(_editingLayout ? toolbarRight - 72 : displayX - 132, top, 72, 44);
+  _cheatsButton.frame = CGRectMake(displayX - 132, top, 72, 44);
+  _layoutButton.frame = CGRectMake(_editingLayout ? toolbarRight - 72 : displayX - 212, top, 72, 44);
   _resetButton.frame = CGRectMake(CGRectGetMinX(_layoutButton.frame) - 80, top, 72, 44);
   _move.frame = CGRectMake(left, bottom - stickSize, stickSize, stickSize);
   _aim.frame = CGRectMake(right - stickSize, bottom - stickSize, stickSize, stickSize);
@@ -493,6 +518,7 @@ NSString* ThermalLabel(NSProcessInfoThermalState state) {
   _resetButton.hidden = !editing;
   _displayMode.hidden = editing;
   _settingsButton.hidden = editing;
+  _cheatsButton.hidden = editing;
   [self setNeedsLayout];
 }
 
@@ -694,7 +720,7 @@ NSString* ThermalLabel(NSProcessInfoThermalState state) {
   int count = 0;
   SDL_JoystickID* gamepads = SDL_GetGamepads(&count);
   if (!gamepads) {
-    _controls.hidden = !_stick || _settingsPanel != nil;
+    _controls.hidden = !_stick || _settingsPanel != nil || _cheatsPanel != nil;
     _layoutButton.hidden = !_stick;
     return;
   }
@@ -715,13 +741,14 @@ NSString* ThermalLabel(NSProcessInfoThermalState state) {
     [self connectTouchGamepad];
   }
   _layoutButton.hidden = physical || !_stick;
-  _controls.hidden = _layoutButton.hidden || _settingsPanel != nil;
+  _controls.hidden = _layoutButton.hidden || _settingsPanel != nil || _cheatsPanel != nil;
 }
 
 - (void)refresh {
   const auto now = Clock::now();
   if (now - _lastGamepadCheck >= 100ms) {
     [self updateTouchGamepad];
+    [_cheatsPanel refresh];
     if ([self updatePrebuildScreen:now]) {
       _shaderBanner.hidden = YES;
     } else {

@@ -41,7 +41,7 @@ if (NOT EXISTS "${REXGLUE_IOS_SOURCE}/thirdparty/sdl3/include/SDL3/SDL_main.h")
 endif ()
 
 add_executable(gtav MACOSX_BUNDLE main.mm game_overlay.mm game_settings.mm guest_hooks.mm
-  shader_store_sharing.mm ../game_fixes.cpp)
+  shader_store_sharing.mm game_cheats.mm ../game_fixes.cpp ../cheats.cpp)
 set_target_properties(gtav PROPERTIES
   CXX_STANDARD 23 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF
   MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"

@@ -10,7 +10,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(rexglue 0.13.1 REQUIRED CONFIG)
 rexglue_project(gtav OUTPUT_DIR generated/default)
 
-add_executable(gtav src/main.cpp src/game_fixes.cpp src/input_script.cpp
+add_executable(gtav src/main.cpp src/game_fixes.cpp src/cheats.cpp src/input_script.cpp
   src/test_commands.cpp)
 rexglue_setup_target(gtav)
 # input_script.cpp drives a virtual SDL gamepad; SDL3 comes with the SDK.

@@ -75,6 +75,8 @@ def main() -> int:
             write_if_changed(work_dir / overrides.name, overrides.read_bytes())
         write_if_changed(work_dir / "src/game_fixes.cpp", (PROJECT / "game_fixes.cpp").read_bytes())
         write_if_changed(work_dir / "src/frame_threads.h", (PROJECT / "frame_threads.h").read_bytes())
+        write_if_changed(work_dir / "src/cheats.h", (PROJECT / "cheats.h").read_bytes())
+        write_if_changed(work_dir / "src/cheats.cpp", (PROJECT / "cheats.cpp").read_bytes())
     except (OSError, ValueError) as exc:
         parser.exit(1, f"FAIL GTA V: {exc}\n")
 

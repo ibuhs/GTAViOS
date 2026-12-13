@@ -45,7 +45,7 @@ This repository holds only the build recipe, the iOS app shell, the Metal driver
 
 ### Known issues
 
-- On a hot phone (thermal state 2) the frame rate fell to 25.8–29.8 FPS in the longest session.
+- On a hot phone (thermal state 2) the frame rate fell to 25.8–29.8 FPS in the longest session, and to 23.6 FPS at the end of a later one.
 - Minor visual glitches appear now and then on the phone. The cause is not yet diagnosed.
 - A shader the bundled store does not hold is compiled the first time it is drawn, which pauses that frame. Each one pauses only once on a device.
 - The touch layout is the generic one shared by these ports and has not been tuned for this game.
@@ -197,6 +197,8 @@ local/build-mac/gtav --app.root="$PWD/local/mac-run" \
 
 **Touch controls.** The landscape overlay provides two analog sticks, a D-pad, ABXY, both bumpers and triggers, stick clicks, View and Menu. Tap **Layout** to drag individual controls, then **Done** to play. Positions are saved, and **Reset** restores the default layout. A connected controller hides the touch controls.
 
+**Cheats.** The **Cheats** button opens a list of the game's 31 cheats, grouped as player, powers, world and vehicles. A tap runs one, with touch or with a controller connected, and the game goes on behind the list. The game's own rules apply: it answers above the radar, refuses cheats while the character's phone is out, and switches achievements off for the session. See [Cheats](#cheats).
+
 **Fit and Fill.** The switch keeps the original aspect ratio (**Fit**) or stretches the image to the full display (**Fill**).
 
 **Performance HUD.** The panel shows FPS, the app's CPU share, GPU use, memory footprint and the iOS [thermal state](https://developer.apple.com/documentation/foundation/processinfo/thermalstate-swift.enum). The gear button opens the settings panel, where the HUD can be turned off. The FPS figure covers half a second, so a single long frame shows as a brief drop to a few FPS.
@@ -223,7 +225,9 @@ The session added 25 shaders and 91 pipelines that the store did not hold. They 
 
 **A later session, 3.7 minutes in play**, in Franklin's house and after the changes under [Threads and heat](#threads-and-heat): all 22 windows at 30.0 FPS or above, longest frame 102 ms, GPU 17–71% busy, thermal state 1 and then 2, with 1.7–2.3 processor cores busy.
 
-**Launch.** The first launch built 896 shaders and 1,577 pipelines in 13.6 s. Three later launches took 384–432 ms. The store now holds 922 shaders and 1,674 pipelines.
+**A hot session, 8 minutes in play**, on version 6 at thermal state 2 throughout: 50 windows, mean 28.8 FPS, 18 at 29.9 FPS or above, longest frame 159 ms, GPU 68–83% busy. The first four minutes averaged 29.8 FPS and the last minute 25.0, with the slowest window at 23.6. The processor's fast cores had gone from 3.13 to 1.44 GHz by then, and the share of the work they did from 53% to 32%. The sound did not run dry in play.
+
+**Launch.** The first launch built 896 shaders and 1,577 pipelines in 13.6 s. Four later launches took 384–432 ms. The store now holds 922 shaders and 1,674 pipelines.
 
 ## Technical notes
 
@@ -250,6 +254,10 @@ On macOS a fixed walk through Franklin's aunt's house gave several such bursts p
 ### Streamed sound
 
 The console's XMA decoder writes 512 samples for every frame of compressed sound. ReXGlue's writes nothing for a stream's first frame. The game counts samples and frees a packet only when all of them have come out, so streams that played to their end stayed one frame short for good. The story stopped at its second cutscene, about four minutes in, waiting for the first one's sound to end. A hook puts the missing frame in as silence at the start of each packet, and a second one bridges the gap where two packets join ([game_fixes.cpp](game_fixes.cpp)).
+
+### Cheats
+
+The game keeps the last 20 controller buttons as letters and a hash of the last 6 to 19 of them, and its cheat script asks in every pass whether the hash of each cheat was just entered. [cheats.cpp](cheats.cpp) answers that question once with yes for the cheat that was tapped, so the rest, including the checks and the messages, is the game's own code. A request the script does not ask about within 3 seconds, as in the pause menu, is dropped and does not take effect later. The script asks for 31 sequences, and the list holds all of them. Each one was run on macOS.
 
 ### Threads and heat
 
@@ -309,10 +317,11 @@ The patches are shared with the other ports they were written for. 0008, 0009 an
 | [gtav_manifest.toml](gtav_manifest.toml), [disc-manifest.json](disc-manifest.json) | Recompilation manifest and pinned disc hashes |
 | [fix_generated.py](fix_generated.py) | Correction of one instruction in the generated C++ |
 | [game_fixes.cpp](game_fixes.cpp), [frame_threads.h](frame_threads.h), [install_content.h](install_content.h) | Sound, disc, wait and thread fixes and the Install disc's packages, shared by both hosts |
+| [cheats.cpp](cheats.cpp), [cheats.h](cheats.h) | The list of cheats and the request to run one, shared by both hosts |
 | [renderer_options.h](renderer_options.h) | Renderer options, shared by both hosts |
 | [templates/](templates) | Code generation template |
 | [ios-cpu/](ios-cpu) | Build of the recompiled executable |
-| [ios-app/](ios-app) | App shell: entry point, touch overlay, settings, audio driver, pause while the app is away, processor use report, shader store seeding and sharing |
+| [ios-app/](ios-app) | App shell: entry point, touch overlay, settings, list of cheats, audio driver, pause while the app is away, processor use report, shader store seeding and sharing |
 | [mac-app/](mac-app) | Windowed macOS host for testing, with the scripted gamepad and test commands |
 | [metal-driver/](metal-driver) | Direct Metal graphics driver built on the XeniOS renderer |
 | [runtime-patches/](runtime-patches) | Patches for the ReXGlue 0.13.1 runtime |
