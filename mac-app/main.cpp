@@ -11,7 +11,9 @@ void StartInputScript();  // input_script.cpp
 class GtaVApp : public rex::app::TitleApp {
  public:
   GtaVApp() : TitleApp("gtav", kPPCImageConfig) {
-    gtav::PreferSynchronousShaderCompilation();
+    // GTAV_BACKGROUND_SHADERS=1 or 0 stands for the switch in the iOS app's settings.
+    const char* background = std::getenv("GTAV_BACKGROUND_SHADERS");
+    gtav::ConfigureShaders(background ? *background == '1' : gtav::kBackgroundByDefault);
   }
 
  protected:
