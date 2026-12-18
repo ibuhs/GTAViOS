@@ -9,6 +9,7 @@
 #include <time.h>
 
 #include <array>
+#include <atomic>
 #include <chrono>
 
 #include <rex/logging/log_category.h>
@@ -209,4 +210,82 @@ REX_HOOK_RAW(sub_83674850) {
     gtav::MarkFrameThread("audio output");
   }
   __imp__sub_83674850(ctx, base);
+}
+
+// The engine's job queues: four bounded queues of 1,024 slots, 8,200 bytes apart, each slot with a
+// sequence word (+8) and a job word (+4,104); +0 is where jobs are added, +4 where they are taken,
+// and a count of waiting jobs follows the four queues (+32,800). A taker reads the slot's sequence
+// with a plain load, claims the slot, then reads the job with another plain load. The console's
+// in-order cores never ran the second load first; an iPhone's cores may, and a worker then took
+// the job last held by that slot, long finished: on 2026-12-18 one called its callback (+48) at
+// 0xFFFFFFFF from sub_83197450 after 8 minutes of play. Both take functions are written out here
+// with the sequence read as an acquire load, otherwise as the game has them.
+namespace {
+constexpr u32 kJobQueueStride = 8200;
+constexpr u32 kJobQueueSlots = 1024;
+
+std::atomic<u32>& GuestAtomic(u8* base, u32 ea) {
+  return *reinterpret_cast<std::atomic<u32>*>(REX_RAW_ADDR(ea));
+}
+
+// sub_83194F60: takes a job from the queue at `queue`, or returns 0 when it is empty.
+u32 TakeJob(u8* base, u32 queue) {
+  std::atomic<u32>& taken = GuestAtomic(base, queue + 4);
+  u32 position = __builtin_bswap32(taken.load(std::memory_order_acquire));
+  for (;;) {
+    const u32 slot = position & (kJobQueueSlots - 1);
+    const u32 sequence =
+        __builtin_bswap32(GuestAtomic(base, queue + 8 + slot * 4).load(std::memory_order_acquire));
+    const i32 difference = static_cast<i32>(sequence - position - 1);
+    if (difference == 0) {
+      u32 expected = __builtin_bswap32(position);
+      if (taken.compare_exchange_strong(expected, __builtin_bswap32(position + 1),
+                                        std::memory_order_acq_rel, std::memory_order_acquire)) {
+        break;
+      }
+      position = __builtin_bswap32(expected);
+    } else if (difference < 0) {
+      return 0;
+    } else {
+      position = __builtin_bswap32(taken.load(std::memory_order_acquire));
+    }
+  }
+  const u32 slot = position & (kJobQueueSlots - 1);
+  const u32 job = __builtin_bswap32(
+      GuestAtomic(base, queue + 8 + (kJobQueueSlots + slot) * 4).load(std::memory_order_acquire));
+  GuestAtomic(base, queue + 8 + slot * 4)
+      .store(__builtin_bswap32(position + kJobQueueSlots), std::memory_order_release);
+  return job;
+}
+}  // namespace
+
+REX_EXTERN(__imp__sub_83194F60);
+REX_HOOK_RAW(sub_83194F60) {
+  ctx.r3.u64 = TakeJob(base, ctx.r3.u32);
+}
+
+// sub_83196290: the first queue from the top that holds jobs, else each queue in turn; a job taken
+// lowers the waiting count.
+REX_EXTERN(__imp__sub_83196290);
+REX_HOOK_RAW(sub_83196290) {
+  const u32 queues = ctx.r3.u32;
+  u32 job = 0;
+  for (i32 i = 3; i >= 0; --i) {
+    const u32 queue = queues + static_cast<u32>(i) * kJobQueueStride;
+    if (REX_LOAD_U32(queue) != REX_LOAD_U32(queue + 4)) {
+      job = TakeJob(base, queue);
+      break;
+    }
+  }
+  for (i32 i = 3; i >= 0 && !job; --i) {
+    job = TakeJob(base, queues + static_cast<u32>(i) * kJobQueueStride);
+  }
+  if (job) {
+    std::atomic<u32>& waiting = GuestAtomic(base, queues + 4 * kJobQueueStride);
+    u32 seen = waiting.load(std::memory_order_relaxed);
+    while (!waiting.compare_exchange_weak(seen, __builtin_bswap32(__builtin_bswap32(seen) - 1),
+                                          std::memory_order_acq_rel, std::memory_order_relaxed)) {
+    }
+  }
+  ctx.r3.u64 = job;
 }
