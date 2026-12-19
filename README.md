@@ -7,12 +7,12 @@
 ![Platform](https://img.shields.io/badge/platform-iOS%2026-black)
 ![CPU](https://img.shields.io/badge/CPU-native%20ARM64-blue)
 ![Graphics](https://img.shields.io/badge/graphics-direct%20Metal-orange)
-![Frame rate](https://img.shields.io/badge/iPhone%20Duo-26--30%20FPS-green)
+![Frame rate](https://img.shields.io/badge/iPhone%20Duo-30%20FPS-green)
 ![Status](https://img.shields.io/badge/status-experimental-yellow)
 
 </div>
 
-This is an experimental static recompilation of the Xbox 360 release of Grand Theft Auto V, built with [ReXGlue](https://github.com/rexglue/rexglue-sdk). The game's PowerPC code is translated to C++ ahead of time and compiled for the phone, so no CPU is emulated at run time. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer. On an iPhone Duo the start of the story plays at the game's 30 FPS cap until the phone is hot, and at a mean of 28.7 FPS after that.
+This is an experimental static recompilation of the Xbox 360 release of Grand Theft Auto V, built with [ReXGlue](https://github.com/rexglue/rexglue-sdk). The game's PowerPC code is translated to C++ ahead of time and compiled for the phone, so no CPU is emulated at run time. Graphics go straight to Metal through the [XeniOS](https://github.com/xenios-jp/XeniOS) renderer. On an iPhone Duo the game plays at its 30 FPS cap, and since the changes of 2026-12-18 it stays there when the phone is hot (mean 29.9 FPS at thermal state 2, see [Performance](#performance)).
 
 This repository holds only the build recipe, the iOS app shell, the Metal driver glue and the runtime patches. It contains no game code or assets. You need your own disc images and your own iOS signing.
 
@@ -34,19 +34,19 @@ This repository holds only the build recipe, the iOS app shell, the Metal driver
 | Area | State |
 | --- | --- |
 | Boot, films, menus | Working on macOS and on an iPhone Duo |
-| Story | Played on the iPhone Duo for 24 minutes from a new game, with no crash. On macOS the prologue and Franklin's first mission were completed, with a scripted gamepad and test commands and one use of the game's own **Skip Mission** |
+| Story | Played on the iPhone Duo for 24 minutes from a new game, with no crash. A crash after about 8 minutes of play in a later session was fixed, see [Job queues on ARM](#job-queues-on-arm). On macOS the prologue and Franklin's first mission were completed, with a scripted gamepad and test commands and one use of the game's own **Skip Mission** |
 | Open world | On macOS, 30 places around the map at different hours and in different weather, with driving, aircraft, boats, weapons and character switching |
 | Saves | The autosave after the first mission loads after a relaunch, on macOS and on the iPhone Duo |
 | Install disc | Its four packages are used from the app's folder without unpacking, see [Two discs](#two-discs) |
 | Leaving the app | The game pauses when the app leaves the foreground and goes on when it returns, see [Leaving and returning to the app](#leaving-and-returning-to-the-app) |
 | Grand Theft Auto Online | Not available |
-| Frame rate | 30 FPS cap; mean 29.9 FPS in play on a warm iPhone Duo and 28.7 on a hot one, see [Performance](#performance) |
+| Frame rate | 30 FPS cap; mean 29.9 FPS in play on the iPhone Duo, warm or hot, with the sound decoder speed-up, see [Performance](#performance) |
 | Shaders | Compiled before first use, or in the background if the player chooses, and every stored pipeline built behind a progress screen at launch, see [Shader compilation](#shader-compilation) |
 
 ### Known issues
 
-- On a hot phone (thermal state 2) the frame rate fell to 25.8–29.8 FPS in the longest session, and to 23.6 FPS at the end of a later one.
-- Minor visual glitches appear now and then on the phone. The cause is not yet diagnosed.
+- Light glows, such as street lamps at night, can go dark for a single frame now and then. The **Accurate light glows** setting removes this at the cost of uneven frame pacing, see [Light glows](#light-glows).
+- The sound decoder speed-up needs runtime patch 0018. The phone figures with it were measured in [Xenith](https://github.com/ibuhs/Xenith), which runs this port's code; this app gets it once its runtime is built with all the patches in this repository.
 - A shader the bundled store does not hold is compiled the first time it is drawn, which pauses that frame. Each one pauses only once on a device.
 - The touch layout is the generic one shared by these ports and has not been tuned for this game.
 
@@ -205,6 +205,12 @@ local/build-mac/gtav --app.root="$PWD/local/mac-run" \
 
 **Background shader compilation.** A switch in the settings panel, off by default. It decides what happens when the game draws something whose shader is not recorded yet: off pauses that frame, on compiles in the background, which can make an effect appear late or look wrong for a moment. A change applies after the game is fully closed and opened again. See [Shader compilation](#shader-compilation).
 
+**Accurate light glows.** A switch, off by default. On, the renderer waits for the GPU's answer about which lights are visible in the current frame before drawing their glows, so a glow never blinks off. On the iPhone Duo that wait cost even pacing, see [Light glows](#light-glows). It applies after the game is fully closed and opened again. The macOS build takes it from `GTAV_ACCURATE_LIGHTS=1`.
+
+**Sound decoder speed-up.** A switch, on by default. Every new sound used to rebuild the sound decoder's tables from scratch; with it on they are built once and reused, and the sound is the same. It applies after the game is fully closed and opened again. See [Sound decoder start-up](#sound-decoder-start-up).
+
+Closing the settings panel after changing a setting that needs a restart says which one changed and how to apply it ([restart_notice.h](ios-app/restart_notice.h)).
+
 **Recorded Shaders.** The settings panel shows how many shaders and pipelines the phone has recorded. **Share** sends a copy through the iOS share sheet (AirDrop, Messages, Mail, Files). **Import** takes store files someone else shared and adds what is new the next time the game starts, behind the **Preparing shaders** screen. Files recorded for another game or by another version of the app are refused.
 
 ## Performance
@@ -229,6 +235,21 @@ The session added 25 shaders and 91 pipelines that the store did not hold. They 
 
 **A hot session, 8 minutes in play**, on version 6 at thermal state 2 throughout: 50 windows, mean 28.8 FPS, 18 at 29.9 FPS or above, longest frame 159 ms, GPU 68–83% busy. The first four minutes averaged 29.8 FPS and the last minute 25.0, with the slowest window at 23.6. The processor's fast cores had gone from 3.13 to 1.44 GHz by then, and the share of the work they did from 53% to 32%. The sound did not run dry in play.
 
+**A hot session with the sound decoder speed-up, 6.5 minutes on 2026-12-18**, in [Xenith](https://github.com/ibuhs/Xenith) with runtime patch 0018, compared with the hot part of a 21-minute session on the same phone that day without it. Both are play in the open world.
+
+| Thermal state 2 (serious) | Without the speed-up | With the speed-up |
+| --- | --- | --- |
+| Windows | 53 | 18 |
+| Mean frame rate | 28.6 FPS | 29.9 FPS |
+| Windows at 29.9 FPS or above | 23 | 14 |
+| Slowest window | 23.3 FPS | 29.3 FPS |
+| Frames over 50 ms | 567 | 10 |
+| Processor cores busy (mean of the `CPU:` lines) | 3.2 | 2.9 |
+| Fast core clock (mean) | 2.19 GHz | 2.60 GHz |
+| Time threads waited for a core | 3.7 s per second | 1.5 s per second |
+
+The whole session with the speed-up had 40 windows with a mean of 29.95 FPS; the slowest was 29.3. With less work to do, the phone no longer slowed its fast cores as far. The sound thread had spent 15.6% of its time opening decoders, and spends 1.2% with the speed-up (macOS sample, the same street).
+
 **Launch.** The first launch built 896 shaders and 1,577 pipelines in 13.6 s. Four later launches took 384–432 ms. The store now holds 922 shaders and 1,674 pipelines.
 
 ## Technical notes
@@ -252,6 +273,18 @@ In a house, music or a voice from another room would suddenly play at full volum
 GTA V turns decibels into volumes with the processor's `vexptefp` instruction, 2 to the power x. On the console a result too small for a number becomes 0. ReXGlue 0.13.1's version puts the exponent together without a limit, so it wraps around: 2<sup>-140</sup> came out as an enormous number instead of 0. A sound that walls had muffled down to nothing got that as its volume, and the game cut it to its loudest. [fix_generated.py](fix_generated.py) limits x in all 54 places the generated code uses the instruction.
 
 On macOS a fixed walk through Franklin's aunt's house gave several such bursts per run, 20 dB or more above the room. After the fix, three runs of the same walk had none.
+
+### Job queues on ARM
+
+After about 8 minutes of play, one session on the iPhone Duo ended with a job worker calling a job's function at address `0xFFFFFFFF`. The engine hands jobs to its workers through four queues of 1,024 slots. A worker reads a slot's sequence number to see whether the job in it is ready, and then reads the job. On the console's processor those two reads stay in order. An iPhone's cores may perform them the other way round, so a worker could take the slot's previous, already finished job. [game_fixes.cpp](game_fixes.cpp) replaces the two functions that take jobs (`sub_83194F60` and `sub_83196290`) with versions that read the sequence number as an acquire load. This cause is inferred from the crash; the crash was seen once. On macOS all 30 places of the map tour then ran without a crash at a mean of 29.8 FPS, and the next sessions on the phone had none.
+
+### Sound decoder start-up
+
+ReXGlue opens FFmpeg's XMA decoder again for every new sound, and each opening rebuilt the decoder's MDCT, FFT and Huffman tables, about a sixth of the sound thread's time in the city. [Runtime patch 0018](runtime-patches/0018-xma-decoder-reuse-tables.patch) builds them once and copies them into each new decoder. A test of all 56 table sizes found the copies byte for byte the same as tables built from scratch. The patch reads `REX_XMA_REUSE_TABLES`, which the **Sound decoder speed-up** switch sets to `1` or `0`.
+
+### Light glows
+
+The game asks the GPU how many pixels of each light are visible and draws the glow to match. XeniOS on iOS answers from an earlier frame's results (`--occlusion_query=fast`), so a glow can be dark for one frame when the answer is late, seen on macOS on the Vinewood hills at night. `--occlusion_query=strict` waits for the current frame's answer instead. In a session with it on the iPhone Duo, the renderer's command thread waited on the GPU 21–26% of the time instead of 0%, and only 251–288 of every 300 pictures arrived on time instead of 298–300. So it stays off by default, behind the **Accurate light glows** switch.
 
 ### Streamed sound
 
@@ -308,8 +341,9 @@ The [iOS audio driver](ios-app/remoteio.mm) feeds a stereo RemoteIO device from 
 | [0015](runtime-patches/0015-reset-gpu-ring-on-initialization.patch) | Reset both GPU ring positions when a ring is initialized again |
 | [0016](runtime-patches/0016-memexport-readback-changed-words.patch) | Copy back only the words a shader export changed |
 | [0017](runtime-patches/0017-stream-large-packages.patch) | Read large STFS packages in chunks when a whole-file mapping fails |
+| [0018](runtime-patches/0018-xma-decoder-reuse-tables.patch) | Build the XMA decoder's tables once, see [Sound decoder start-up](#sound-decoder-start-up) |
 
-The patches are shared with the other ports they were written for. 0008, 0009 and 0011 to 0016 affect the Vulkan fallback driver only. 0017 lets the app read the Install disc's 2 GB packages.
+The patches are shared with the other ports they were written for. 0008, 0009 and 0011 to 0016 affect the Vulkan fallback driver only. 0017 lets the app read the Install disc's 2 GB packages. 0018 changes the copy of FFmpeg inside the runtime.
 
 ## Repository layout
 

@@ -17,10 +17,15 @@ inline constexpr bool kBackgroundByDefault = false;
 
 // Call before the app initializes, so the driver sees it; options already in REX_METAL_OPTIONS
 // are kept and come after, so they can override these.
-inline void ConfigureShaders(bool background = kBackgroundByDefault) {
+// accurate_lights: wait for this frame's visibility answers (the "Accurate light glows" switch);
+// off by default, as waiting made pictures arrive unevenly on the Duo.
+inline void ConfigureShaders(bool background = kBackgroundByDefault, bool accurate_lights = false) {
   std::string options = "--async_shader_compilation=";
   options += background ? "true" : "false";
   options += " --metal_prebuild_stored_pipelines=true";
+  if (accurate_lights) {
+    options += " --occlusion_query=strict";
+  }
   if (const char* given = std::getenv("REX_METAL_OPTIONS"); given && *given) {
     options += std::string(" ") + given;
   }

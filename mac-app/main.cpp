@@ -13,7 +13,10 @@ class GtaVApp : public rex::app::TitleApp {
   GtaVApp() : TitleApp("gtav", kPPCImageConfig) {
     // GTAV_BACKGROUND_SHADERS=1 or 0 stands for the switch in the iOS app's settings.
     const char* background = std::getenv("GTAV_BACKGROUND_SHADERS");
-    gtav::ConfigureShaders(background ? *background == '1' : gtav::kBackgroundByDefault);
+    // GTAV_ACCURATE_LIGHTS=1 stands for the "Accurate light glows" switch.
+    const char* lights = std::getenv("GTAV_ACCURATE_LIGHTS");
+    gtav::ConfigureShaders(background ? *background == '1' : gtav::kBackgroundByDefault,
+                           lights && *lights == '1');
   }
 
  protected:

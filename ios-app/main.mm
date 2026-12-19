@@ -1,4 +1,5 @@
 #import "background_shaders.h"
+#import "performance_switches.h"
 #import <Foundation/Foundation.h>
 
 #include <chrono>
@@ -32,7 +33,12 @@ std::vector<std::string> g_shader_store_seeding;
 class GtaVApp final : public rex::app::TitleApp {
  public:
   GtaVApp() : TitleApp("gtav", kPPCImageConfig) {
-    gtav::ConfigureShaders(background_shaders::Enabled(gtav::kBackgroundByDefault));
+    gtav::ConfigureShaders(background_shaders::Enabled(gtav::kBackgroundByDefault),
+                           performance_switches::Enabled(performance_switches::kAccurateLightGlows));
+    // Read by the runtime's sound decoder each time it opens; set either way, as in Xenith the
+    // process is shared with other games.
+    setenv("REX_XMA_REUSE_TABLES",
+           performance_switches::Enabled(performance_switches::kSoundDecoderSpeedUp) ? "1" : "0", 1);
   }
 
  protected:
