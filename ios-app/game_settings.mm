@@ -1,5 +1,6 @@
 #import "background_shaders.h"
 #import "performance_switches.h"
+#import "frame_rate.h"
 #import "game_settings.h"
 #import "restart_notice.h"
 #import "shader_store_sharing.h"
@@ -29,7 +30,6 @@ struct GraphicsOption {
 
 constexpr Choice kResolution[] = {{"1×", "1"}, {"2×", "2"}};
 constexpr Choice kAntialiasing[] = {{"Off", "none"}, {"FXAA", "fxaa"}};
-constexpr Choice kFrameRate[] = {{"Unlimited", "0"}, {"30 FPS", "30"}, {"60 FPS", "60"}};
 constexpr Choice kReadback[] = {{"Off", "none"}, {"Fast", "fast"}, {"Full", "full"}};
 constexpr Choice kTextureCompatibility[] = {{"Off", "false"}, {"On", "true"}};
 constexpr Choice kTextureFiltering[] = {{"Game", "-1"}, {"Off", "0"}, {"2×", "2"}, {"4×", "3"}};
@@ -37,7 +37,6 @@ constexpr Choice kCommandBatching[] = {{"Off", "true"}, {"On", "false"}};
 constexpr Choice kDisplayDensity[] = {{"Reduced", "false"}, {"Native", "true"}};
 constexpr Choice kGammaTarget[] = {{"sRGB", "false"}, {"16-bit", "true"}};
 constexpr GraphicsOption kGraphicsOptions[] = {
-    {"Frame Rate Limit", "gpu.frame_limit", nullptr, kFrameRate, false},
     {"GPU Readback", "gpu.xenos.readback_resolve", nullptr, kReadback, false},
     {"Texture Fetch Compatibility", "gpu.xenos.allow_invalid_fetch_constants", nullptr,
      kTextureCompatibility, false},
@@ -219,6 +218,10 @@ UIView* CreateGameSettingsPanel(BOOL showHUD, void (^setHUDVisible)(BOOL), void 
     [rows.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor],
     [rows.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor],
   ]];
+
+  // In place of the runtime's Frame Rate Limit, which cannot raise this game above its own 30.
+  AddSettingRow(rows, @"Frame Rate", frame_rate::Control());
+  [rows addArrangedSubview:frame_rate::Help()];
 
   auto& registry = rex::GetSettingsRegistry();
   for (const GraphicsOption& option : kGraphicsOptions) {

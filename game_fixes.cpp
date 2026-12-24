@@ -1,3 +1,5 @@
+#include <cstdlib>
+#include <dlfcn.h>
 // GTA V: game-specific host code.
 //
 // Every address belongs to default.xex 0.0.0.9 of the Play disc (title 545408A7, media 79E465C5),
@@ -288,4 +290,91 @@ REX_HOOK_RAW(sub_83196290) {
     }
   }
   ctx.r3.u64 = job;
+}
+
+// The frame rate. The game asks Direct3D to keep each picture up for two refreshes, which is its 30
+// FPS. Direct3D's swap scheduler (sub_836B4B98, called from the graphics interrupt when the GPU
+// reaches a swap) takes the refreshes in bits 8 to 11 of its argument. Above 30 a 2 there becomes 1.
+// At 40 the renderer also runs the display clock at 40 a second and shows each picture for 25 ms;
+// only Xenalloy can, so with the original renderer 40 stays at 30. GTAV_FRAME_RATE=40 or 60 in the
+// environment does the same on the Mac.
+namespace {
+std::atomic<int> g_frame_rate{[] {
+  const char* given = std::getenv("GTAV_FRAME_RATE");
+  const int fps = given ? std::atoi(given) : 30;
+  return fps == 40 || fps == 60 ? fps : 30;
+}()};
+std::atomic<bool> g_can_pace{false};  // the renderer can run the display clock at 40
+std::atomic<int> g_paced{0};  // the choice in effect; 0 when the game starts
+
+// Asks the renderer in use to run the display clock at `fps`, 0 for the usual one.
+bool PaceRenderer(uint32_t fps) {
+  void* driver = dlopen("@rpath/librexgpu-xenos-xenalloy.dylib", RTLD_LAZY | RTLD_NOLOAD);
+  if (!driver) return false;
+  const auto set = reinterpret_cast<bool (*)(uint32_t)>(dlsym(driver, "RexMetalSetTitlePace"));
+  const bool done = set && set(fps);
+  dlclose(driver);
+  return done;
+}
+}  // namespace
+
+namespace gtav {
+void SetFrameRate(int fps) {
+  g_frame_rate.store(fps == 40 || fps == 60 ? fps : 30, std::memory_order_relaxed);
+}
+void ForgetFrameRate() { g_paced.store(0, std::memory_order_relaxed); }  // before each start
+}  // namespace gtav
+
+// The game has a frame lock of its own besides: before each swap it sleeps until as many sixtieths of
+// a second as the word at 0x837CA13C says (2) have passed since the last one. Above 30 FPS the swap
+// scheduler below keeps the pace, so a 2 there counts as no lock for the length of this call.
+REX_EXTERN(__imp__sub_824D52F8);
+REX_HOOK_RAW(sub_824D52F8) {
+  constexpr uint32_t kFrameLock = 0x837CA13C;
+  const int wanted = g_frame_rate.load(std::memory_order_relaxed);
+  const bool lift = (wanted == 60 || (wanted == 40 && g_can_pace.load(std::memory_order_relaxed))) &&
+                    REX_LOAD_U32(kFrameLock) == 2;
+  if (lift) REX_STORE_U32(kFrameLock, 0);
+  __imp__sub_824D52F8(ctx, base);
+  if (lift) REX_STORE_U32(kFrameLock, 2);
+}
+
+REX_EXTERN(__imp__sub_836B4B98);
+REX_HOOK_RAW(sub_836B4B98) {
+  const int wanted = g_frame_rate.load(std::memory_order_relaxed);
+  const uint32_t refreshes = (ctx.r3.u32 >> 8) & 0xF;
+  if (g_paced.exchange(wanted, std::memory_order_relaxed) != wanted) {
+    g_can_pace = PaceRenderer(wanted == 40 ? 40 : 0);
+    REXLOG_INFO("Frame rate: up to {} FPS (the game asks for {} refreshes per picture){}", wanted,
+                refreshes,
+                wanted == 40 && !g_can_pace ? "; this renderer cannot pace 40, so it stays at 30" : "");
+  }
+  if (refreshes == 2 && (wanted == 60 || (wanted == 40 && g_can_pace))) {
+    ctx.r3.u64 = (ctx.r3.u32 & ~0xF00u) | 0x100u;
+  }
+  __imp__sub_836B4B98(ctx, base);
+}
+
+// Before a new picture the game waits until fewer than three are queued (sub_8251DC38), checking in a
+// loop without a pause. At 30 FPS its frame lock has slept long enough before; without the lock this
+// loop took most of a core in light scenes. A check that finds the queue full sleeps 0.2 ms.
+REX_EXTERN(__imp__sub_8251DC10);
+REX_HOOK_RAW(sub_8251DC10) {
+  constexpr uint32_t kShown = 0x83BFB46C;  // the count of the picture on the screen
+  const uint32_t status = ctx.r4.u32;
+  __imp__sub_8251DC10(ctx, base);
+  if (REX_LOAD_U32(status + 4) - REX_LOAD_U32(kShown) >= 3) {
+    const timespec pause = {0, 200000};
+    nanosleep(&pause, nullptr);
+  }
+}
+
+// Physics runs in two steps per picture, or in one when the picture took less than a sixtieth of a
+// second. The game divides the time by the number of steps of the picture before (0x837B34AC), so a
+// picture with two steps after one with a single step moved everything twice as far. At 30 FPS the
+// number is always 2; near 60 it changes all the time and things fell almost twice as fast.
+REX_EXTERN(__imp__sub_82430C08);
+REX_HOOK_RAW(sub_82430C08) {
+  REX_STORE_U32(0x837B34AC, 2);
+  __imp__sub_82430C08(ctx, base);
 }

@@ -203,6 +203,8 @@ local/build-mac/gtav --app.root="$PWD/local/mac-run" \
 
 **Performance HUD.** The panel shows FPS, the app's CPU share, GPU use, memory footprint and the iOS [thermal state](https://developer.apple.com/documentation/foundation/processinfo/thermalstate-swift.enum). The gear button opens the settings panel, where the HUD can be turned off. The FPS figure covers half a second, so a single long frame shows as a brief drop to a few FPS.
 
+**Frame Rate.** 30 FPS by default, which the game was made for, or 40 or 60; it applies at once. 40 needs a 120 Hz screen and a renderer that can run the display clock at 40 a second; the Metal driver in this repository cannot, so with it 40 stays at 30. See [Above 30 FPS](#above-30-fps).
+
 **Background shader compilation.** A switch in the settings panel, off by default. It decides what happens when the game draws something whose shader is not recorded yet: off pauses that frame, on compiles in the background, which can make an effect appear late or look wrong for a moment. A change applies after the game is fully closed and opened again. See [Shader compilation](#shader-compilation).
 
 **Accurate light glows.** A switch, off by default. On, the renderer waits for the GPU's answer about which lights are visible in the current frame before drawing their glows, so a glow never blinks off. On the iPhone Duo that wait cost even pacing, see [Light glows](#light-glows). It applies after the game is fully closed and opened again. The macOS build takes it from `GTAV_ACCURATE_LIGHTS=1`.
@@ -253,6 +255,15 @@ The whole session with the speed-up had 40 windows with a mean of 29.95 FPS; the
 **Launch.** The first launch built 896 shaders and 1,577 pipelines in 13.6 s. Four later launches took 384–432 ms. The store now holds 922 shaders and 1,674 pipelines.
 
 ## Technical notes
+
+### Above 30 FPS
+
+The game holds itself to 30 FPS in two places: it asks Direct3D to keep every picture up for two refreshes, and it sleeps before each swap until two sixtieths of a second have passed. [game_fixes.cpp](game_fixes.cpp) lifts both at the higher settings. Two faults that 30 FPS hides then had to be fixed:
+
+- **Physics.** The game moves the world in two steps per picture, or in one when a picture took less than a sixtieth of a second, but divides the time by the number of steps of the picture before. Near 60 FPS that number changes all the time, and people and cars fell at 18 to 19.5 m/s² in place of about 10. With the fix it is 9.6 to 10.0 at 40 and 60, measured on a Mac by the game's own clock.
+- **A wait without a pause.** Before each picture the game waits until fewer than three are queued, checking in a loop. Without its sleep that loop took up to 90% of a core while loading on a Mac; with a pause of 0.2 ms the thread takes 19%.
+
+One session on an iPhone Duo inside [Xenith](https://github.com/ibuhs/Xenith), with its second renderer, four minutes with loading, thermal state 0 then 1, before the second of these fixes: at the 40 setting the demanding scenes (GPU at least 75% busy) averaged 34.6 FPS and the lighter ones 38.0; at 60 it began at 57.3 FPS and was at 32.6 after 25 seconds. The phone cannot hold 60 in this game.
 
 ### Recompilation
 
